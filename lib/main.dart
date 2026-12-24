@@ -12,6 +12,11 @@ class BlockType {
   final BlockKind kind;
   const BlockType(this.label, this.kind);
 }
+class PlacedBlock{
+  final BlockType type;
+  Offset position;
+  PlacedBlock(this.type,this.position);
+}
 
 const paletteItems = [
   BlockType('Every day 8 AM', BlockKind.trigger),
@@ -47,8 +52,25 @@ Widget blockChip(BlockType item) {
   );
 }
 
-class MyApp extends StatelessWidget {
+class MyApp extends StatefulWidget {
   const MyApp({super.key});
+
+  @override
+  State<MyApp> createState() => _MyAppState();
+}
+
+class _MyAppState extends State<MyApp> {
+  final List<PlacedBlock> placed = [];
+  final GlobalKey canvasKey = GlobalKey();
+
+  // Converts the screen position of a drop into canvas coordinates
+  void addBlock(BlockType type, Offset globalPosition) {
+    final box = canvasKey.currentContext!.findRenderObject() as RenderBox;
+    final local = box.globalToLocal(globalPosition);
+    setState(() {
+      placed.add(PlacedBlock(type, local));
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -71,16 +93,50 @@ class MyApp extends StatelessWidget {
                 for (final item in paletteItems)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),
-                    child: blockChip(item),
+                    child: Draggable<BlockType>(
+                      data: item,
+                      // Keep the copy under the finger at the grab point
+                      dragAnchorStrategy: pointerDragAnchorStrategy,
+                      // Slightly see-through copy while moving
+                      feedback: Material(
+                        color: Colors.transparent,
+                        child: Opacity(
+                          opacity: 0.85,
+                          child: blockChip(item),
+                        ),
+                      ),
+                      // Faded original stays in the palette during the drag
+                      childWhenDragging: Opacity(
+                        opacity: 0.4,
+                        child: blockChip(item),
+                      ),
+                      child: blockChip(item),
+                    ),
                   ),
               ],
             ),
           ),
           // Canvas on the right
           Expanded(
-            child: Container(
-              color: Colors.white,
-              child: const Center(child: Text('Canvas')),
+            child: DragTarget<BlockType>(
+              onAcceptWithDetails: (details) =>
+                  addBlock(details.data, details.offset),
+              builder: (context, candidate, rejected) {
+                return Container(
+                  key: canvasKey,
+                  color: Colors.white,
+                  child: Stack(
+                    children: [
+                      for (final b in placed)
+                        Positioned(
+                          left: b.position.dx,
+                          top: b.position.dy,
+                          child: blockChip(b.type),
+                        ),
+                    ],
+                  ),
+                );
+              },
             ),
           ),
         ],
